@@ -1,0 +1,44 @@
+From: Georg Seema <georgseema@gmail.com>
+Subject: [PATCH] nss: rmnet: create stats once and skip busy interfaces
+
+Each RMNET node pair tries to create the same shared debugfs file.
+Create it once before registering the netdevice notifier.
+
+Skip offload setup when another driver owns the receive handler, as
+Linux RMNET does on the lower MHI interface. This avoids allocating a
+node pair only to tear it down when handler registration fails.
+
+Signed-off-by: Georg Seema <georgseema@gmail.com>
+---
+ nss_rmnet_rx.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/nss_rmnet_rx.c b/nss_rmnet_rx.c
+--- a/nss_rmnet_rx.c
++++ b/nss_rmnet_rx.c
+@@ -358,7 +358,6 @@
+ 		nvip->sem_init_done = 1;
+ 	}
+ 
+-	nss_rmnet_rx_stats_dentry_create();
+ 	return NSS_RMNET_RX_SUCCESS;
+ }
+ 
+@@ -1093,7 +1092,8 @@
+ {
+ 	struct nss_rmnet_rx_bind *bind;
+ 
+-	if (!nss_rmnet_rx_bind_wanted(dev) || nss_rmnet_rx_bind_find(dev)) {
++	if (!nss_rmnet_rx_bind_wanted(dev) || nss_rmnet_rx_bind_find(dev) ||
++	    netdev_is_rx_handler_busy(dev)) {
+ 		return;
+ 	}
+ 
+@@ -1193,6 +1193,7 @@
+  */
+ void nss_rmnet_rx_bind_init(void)
+ {
++	nss_rmnet_rx_stats_dentry_create();
+ 	register_netdevice_notifier(&nss_rmnet_rx_bind_notifier);
+ }
+ 
